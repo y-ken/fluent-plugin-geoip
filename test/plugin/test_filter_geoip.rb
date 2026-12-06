@@ -237,6 +237,26 @@ class GeoipFilterTest < Test::Unit::TestCase
     end
   end
 
+  sub_test_case "quotes around a value" do
+    # The v1 syntax removes the single quotes, and the v0 syntax keeps them. The
+    # double quotes are part of the value either way.
+    data(v1: :v1, v0: :v0)
+    test "keeps the quotes in the value" do |syntax|
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          fixed  '"US"'
+          label  '"${city.names.en["host"]}", "${country.iso_code["host"]}"'
+          object '"{"a": 1}"'
+        </record>
+      CONF
+      record = filter(config, [{"host" => "66.102.3.80"}], syntax: syntax).first
+      assert_equal('"US"', record["fixed"])
+      assert_equal('"Mountain View", "US"', record["label"])
+      assert_equal('"{"a": 1}"', record["object"])
+    end
+  end
+
   sub_test_case "a value that is not an IP address" do
     # These values raised an error in the lookup (#95). Now they give the
     # same record as an IP address that is not in the database.
