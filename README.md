@@ -35,7 +35,8 @@ The accuracy details for GeoLite City (free) and GeoIP City (purchased) has desc
 
 | fluent-plugin-geoip | fluentd    | ruby   |
 |---------------------|------------|--------|
-| >= 1.0.0            | >= v1.0.2  | >= 2.1 |
+| >= 1.3.3            | >= v1.0.2  | >= 2.4 |
+| >= 1.0.0, < 1.3.3   | >= v1.0.2  | >= 2.1 |
 | < 1.0.0             | >= v0.12.0 | >= 1.9 |
 
 If you want to use this plugin with Fluentd v0.12.x or earlier use 0.8.x.
@@ -75,12 +76,26 @@ $ echo /usr/local/lib | sudo tee /etc/ld.so.conf.d/geoip.conf && sudo ldconfig
 
 geoip-c is planned to become an optional dependency in v1.4.0 ([#108](https://github.com/y-ken/fluent-plugin-geoip/issues/108)).
 
-[geoip2_c](https://github.com/fluent-plugins-nursery/geoip2_c) does not need libmaxminddb installed on the system. When it is installed, it downloads the source of [libmaxminddb](https://github.com/maxmind/libmaxminddb) from GitHub and builds it. So installing this plugin needs:
+This plugin requires [geoip2_c](https://github.com/fluent-plugins-nursery/geoip2_c) 0.5.0 or later. Earlier versions fail to build on RHEL 9 and 10 on x86_64 with `recompile with -fPIC`.
 
-* access to `github.com`. Without it, the installation fails with `Failed to open TCP connection to github.com:443`.
+By default, geoip2_c does not need libmaxminddb installed on the system. When geoip2_c is installed, it downloads the source of [libmaxminddb](https://github.com/maxmind/libmaxminddb) from GitHub and builds it. So installing this plugin needs:
+
+* access to `github.com`. Without it, the installation fails with `Failed to download https://github.com/maxmind/libmaxminddb/...`. If the build accesses `github.com` through a proxy, set `https_proxy`.
 * a C compiler and `pkg-config`. "Development Tools" of RHEL/CentOS includes both. Without `pkg-config`, it fails with `pkg-config not found`.
 
-`libmaxminddb-dev` (`libmaxminddb-devel`) is not needed. geoip2_compat also builds the libmaxminddb that it bundles.
+`libmaxminddb-dev` (`libmaxminddb-devel`) is not needed for this default build. geoip2_compat also builds the libmaxminddb that it bundles.
+
+To link the libmaxminddb installed on the system instead, for example where the build cannot access `github.com`, install `libmaxminddb-dev` (Debian, Ubuntu) or `libmaxminddb-devel` (RHEL), and build geoip2_c with `--use-system-libraries`. Install geoip2_c first with the option, or set `GEOIP2_C_USE_SYSTEM_LIBRARIES` when geoip2_c is installed as a dependency of this plugin:
+
+```bash
+$ gem install geoip2_c -- --use-system-libraries
+$ gem install fluent-plugin-geoip
+
+# or
+$ GEOIP2_C_USE_SYSTEM_LIBRARIES=1 gem install fluent-plugin-geoip
+```
+
+Any value of `GEOIP2_C_USE_SYSTEM_LIBRARIES` enables it, even `0` or an empty value. In both ways, geoip2_c is linked to the shared library of libmaxminddb, so keep its runtime package (`libmaxminddb0` on Debian and Ubuntu, `libmaxminddb` on RHEL) installed where Fluentd runs.
 
 See [geoip2_c](https://github.com/fluent-plugins-nursery/geoip2_c), if you failed to install geoip2_c.
 
