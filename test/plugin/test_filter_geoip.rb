@@ -745,6 +745,23 @@ class GeoipFilterTest < Test::Unit::TestCase
     end
   end
 
+  sub_test_case "a placeholder as a key of a JSON object" do
+    test "gives a string key, also when the IP is not found" do
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          hits '{"${country.iso_code["host"]}": 1, "total": 1}'
+          lat  '{"${location.latitude["host"]}": 1}'
+        </record>
+      CONF
+      # 203.0.113.1 is a test address described in RFC5737
+      records = filter(config, [{"host" => "66.102.3.80"}, {"host" => "203.0.113.1"}, {"nohost" => 1}])
+      assert_equal([{"US" => 1, "total" => 1}, {"" => 1, "total" => 1}, {"" => 1, "total" => 1}],
+                   records.map {|r| r["hits"] })
+      assert_equal({"37.419200000000004" => 1}, records[0]["lat"])
+    end
+  end
+
   sub_test_case "geoip2_compat" do
     def test_filter_with_dot_key
       config = %[

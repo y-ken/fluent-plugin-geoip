@@ -128,7 +128,12 @@ module Fluent::Plugin
           rewrited = placeholder[value]
         elsif json?(value)
           rewrited = value.gsub(REGEXP_PLACEHOLDER_SCAN) {|match|
-            match = match[1..match.size-2] if quoted_value?(match)
+            if quoted_value?(match)
+              object_key = value.match?(/\G\s*:/, $~.end(0))
+              match = match[1..match.size-2]
+              # A key of an object must be a string, so give the value as text.
+              next placeholder[match].to_s.to_json if object_key
+            end
             placeholder[match].to_json
           }
           rewrited = parse_json(rewrited)

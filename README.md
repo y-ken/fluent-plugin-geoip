@@ -238,6 +238,7 @@ Note that `geoip2_c` and `geoip2_compat` read some other forms as an IPv4 addres
 In a string, `null` becomes an empty string, so `${location.latitude["host"]},${location.longitude["host"]}` becomes `,`.
 Elasticsearch rejects such a value for a `geo_point` field.
 Set `skip_adding_null_record true` to output such records without adding the fields of `<record>`.
+As a key of a JSON object, it also becomes an empty string, so `'{"${country.iso_code["host"]}": 1}'` becomes `{"": 1}`.
 
 When the IP address is found but the database has no location for it, `latitude` and `longitude` become `0.0`, not `null`.
 `skip_adding_null_record` checks only the first placeholder in `<record>` (with more than one key in `geoip_lookup_keys`, the first placeholder whose key is found), so the result depends on the order:
