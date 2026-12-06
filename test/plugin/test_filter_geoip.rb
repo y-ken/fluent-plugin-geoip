@@ -1,6 +1,8 @@
 require 'helper'
 require 'fluent/plugin/filter_geoip'
 require 'fluent/test/driver/filter'
+require 'fileutils'
+require 'tmpdir'
 
 class GeoipFilterTest < Test::Unit::TestCase
   def setup
@@ -209,6 +211,32 @@ class GeoipFilterTest < Test::Unit::TestCase
         create_driver("backend_library geoip\n<record>\ncity ${city[\"host\"]}\n</record>\n")
       end
       assert_equal("Cannot load geoip-c gem. (LoadError: libGeoIP.so.1: cannot open shared object file)", error.message)
+    end
+  end
+
+  sub_test_case "a database that cannot be opened" do
+    setup do
+      @dir = Dir.mktmpdir
+    end
+
+    teardown do
+      FileUtils.rm_rf(@dir)
+    end
+
+    # The geoip backend opens a file that is not a database, so it is not here.
+    data("geoip2_c, missing" => ["geoip2_c", "geoip2_database", :missing, "GeoIP2::Error"],
+         "geoip2_c, not a database" => ["geoip2_c", "geoip2_database", :not_database, "GeoIP2::Error"],
+         "geoip2_compat, missing" => ["geoip2_compat", "geoip2_database", :missing, "GeoIP2Compat::Error"],
+         "geoip2_compat, not a database" => ["geoip2_compat", "geoip2_database", :not_database, "GeoIP2Compat::Error"],
+         "geoip, missing" => ["geoip", "geoip_database", :missing, "Errno::ENOENT"])
+    test "raises a ConfigError with the path and the cause" do |(backend, param, file, cause)|
+      path = File.join(@dir, "db")
+      File.write(path, "not a database\n" * 100) if file == :not_database
+      error = assert_raise(Fluent::ConfigError) do
+        create_driver("backend_library #{backend}\n#{param} #{path}\n")
+      end
+      assert_equal(cause, error.cause.class.name)
+      assert_true(error.message.start_with?("Cannot open the database #{path} with #{backend}. (#{cause}: "), error.message)
     end
   end
 
