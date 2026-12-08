@@ -751,7 +751,7 @@ class GeoipFilterTest < Test::Unit::TestCase
         backend_library geoip2_c
         <record>
           hits '{"${country.iso_code["host"]}": 1, "total": 1}'
-          lat  '{"${location.latitude["host"]}": 1}'
+          lat  '{"${location.latitude["host"]}" : 1}'
         </record>
       CONF
       # 203.0.113.1 is a test address described in RFC5737
