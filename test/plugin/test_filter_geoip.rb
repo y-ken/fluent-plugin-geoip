@@ -189,6 +189,39 @@ class GeoipFilterTest < Test::Unit::TestCase
       record = filter(config, [{"host" => "66.102.3.80"}]).first
       assert_equal('\[Mountain View]', record["label"])
     end
+
+    test "a value that starts with a quote is not JSON" do
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          label  '"[${city.names.en["host"]}]'
+        </record>
+      CONF
+      record = filter(config, [{"host" => "66.102.3.80"}]).first
+      assert_equal('"[Mountain View]', record["label"])
+    end
+
+    test "a value that looks like JSON but is invalid fails to configure" do
+      assert_raise(Fluent::ConfigError) do
+        create_driver(<<~'CONF')
+          backend_library geoip2_c
+          <record>
+            tags  '["]'
+          </record>
+        CONF
+      end
+    end
+
+    test "a value with a line that is only [] is not JSON" do
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          note "City: ${city.names.en['host']}\n[]"
+        </record>
+      CONF
+      record = filter(config, [{"host" => "66.102.3.80"}]).first
+      assert_equal("City: Mountain View\n[]", record["note"])
+    end
   end
 
   sub_test_case "loading" do
