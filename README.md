@@ -2,11 +2,11 @@
 
 Fluentd Filter plugin to add information about geographical location of IP addresses with Maxmind GeoIP databases.
 
-fluent-plugin-geoip has bundled cost-free [GeoLite2 Free Downloadable Databases](https://dev.maxmind.com/geoip/geoip2/geolite2/) and [GeoLite City database](http://dev.maxmind.com/geoip/legacy/geolite/) by default.<br />
-Also you can use purchased [GeoIP City database](http://www.maxmind.com/en/city) ([lang:ja](http://www.maxmind.com/ja/city)) which costs starting from $50.
+fluent-plugin-geoip has bundled cost-free [GeoLite2 Free Downloadable Databases](https://dev.maxmind.com/geoip/geoip2/geolite2/) and the legacy GeoLite City database by default.<br />
+Also you can use the purchased [GeoIP City database](https://www.maxmind.com/en/geoip-databases) with `geoip2_database`.
 
 The bundled databases are from December 2017, so they do not have many IP addresses that are in use now, and some locations are out of date.
-MaxMind no longer updates the legacy GeoLite City database (`GeoLiteCity.dat`).
+MaxMind [no longer updates](https://blog.maxmind.com/discontinuation-of-the-geolite-legacy-databases/) the legacy GeoLite City database (`GeoLiteCity.dat`).
 [Since December 30, 2019](https://blog.maxmind.com/significant-changes-to-accessing-and-using-geolite-databases/), downloading the GeoLite2 databases needs a free MaxMind account, and they are under the [GeoLite2 End User License Agreement](https://www.maxmind.com/en/geolite2/eula), which includes a Creative Commons license and adds further conditions, so this plugin does not bundle newer databases.
 To use an up-to-date database, download `GeoLite2-City.mmdb` with [geoipupdate](https://github.com/maxmind/geoipupdate), and set its path to `geoip2_database`.
 The directory depends on how geoipupdate is installed. It is `DatabaseDirectory` in `GeoIP.conf`:
@@ -26,16 +26,23 @@ Run `geoipupdate` regularly, for example with cron.
 This plugin reads the database when Fluentd starts, so restart or reload Fluentd after `geoipupdate` updates the file.
 If you update the file in another way, write a new file in the same directory and rename it, as `geoipupdate` does. Changing the `.mmdb` file in place while Fluentd is running can break lookups or crash Fluentd.
 
-The accuracy details for GeoLite City (free) and GeoIP City (purchased) has described at the page below.
+With `backend_library geoip`, the plugin reads only the legacy `.dat` file in `geoip_database`, and ignores `geoip2_database`.
+The purchased GeoIP Legacy databases were also [retired in 2022](https://blog.maxmind.com/geoip-legacy-databases-have-been-retired/), so no legacy database gets updates.
+So set `geoip2_database` as above, change `backend_library` to `geoip2_c`, and rewrite the placeholders in the [GeoIP2](#geoip2) form.
+For example, `${city["host"]}` becomes `${city.names.en["host"]}`, `${latitude["host"]}` becomes `${location.latitude["host"]}`, and `${country_code["host"]}` becomes `${country.iso_code["host"]}`.
+With the legacy placeholders, `geoip2_c` does not raise an error, but the values are wrong.
+For example, for `66.102.3.80`, `${latitude["host"]}` becomes `0.0`, `${country_code["host"]}` becomes `null`, and `${city["host"]}` becomes a Hash.
 
-* http://www.maxmind.com/en/geolite_city_accuracy ([lang:ja](http://www.maxmind.com/ja/geolite_city_accuracy))
-* http://www.maxmind.com/en/city_accuracy ([lang:ja](http://www.maxmind.com/ja/city_accuracy))
+MaxMind compares the accuracy of its current City databases, purchased and free, at the page below.
+
+* https://www.maxmind.com/en/geoip-accuracy-comparison
 
 ## Requirements
 
 | fluent-plugin-geoip | fluentd    | ruby   |
 |---------------------|------------|--------|
-| >= 1.0.0            | >= v1.0.2  | >= 2.1 |
+| >= 1.3.3            | >= v1.0.2  | >= 2.4 |
+| >= 1.0.0, < 1.3.3   | >= v1.0.2  | >= 2.1 |
 | < 1.0.0             | >= v0.12.0 | >= 1.9 |
 
 If you want to use this plugin with Fluentd v0.12.x or earlier use 0.8.x.
@@ -75,12 +82,36 @@ $ echo /usr/local/lib | sudo tee /etc/ld.so.conf.d/geoip.conf && sudo ldconfig
 
 geoip-c is planned to become an optional dependency in v1.4.0 ([#108](https://github.com/y-ken/fluent-plugin-geoip/issues/108)).
 
-[geoip2_c](https://github.com/fluent-plugins-nursery/geoip2_c) does not need libmaxminddb installed on the system. When it is installed, it downloads the source of [libmaxminddb](https://github.com/maxmind/libmaxminddb) from GitHub and builds it. So installing this plugin needs:
+This plugin requires [geoip2_c](https://github.com/fluent-plugins-nursery/geoip2_c) 0.5.0 or later. geoip2_c 0.4.x can fail to build on RHEL 9 and 10 on x86_64 with `recompile with -fPIC`.
 
-* access to `github.com`. Without it, the installation fails with `Failed to open TCP connection to github.com:443`.
+By default, geoip2_c does not need libmaxminddb installed on the system. When geoip2_c is installed, it downloads the source of [libmaxminddb](https://github.com/maxmind/libmaxminddb) from GitHub and builds it. So installing this plugin needs:
+
+* access to `github.com` and `release-assets.githubusercontent.com`, where GitHub redirects the download. If either is blocked, the installation fails with `Failed to download https://github.com/maxmind/libmaxminddb/...`. If the build accesses them through a proxy, set `https_proxy`.
 * a C compiler and `pkg-config`. "Development Tools" of RHEL/CentOS includes both. Without `pkg-config`, it fails with `pkg-config not found`.
 
-`libmaxminddb-dev` (`libmaxminddb-devel`) is not needed. geoip2_compat also builds the libmaxminddb that it bundles.
+`libmaxminddb-dev` (`libmaxminddb-devel`) is not needed for this default build. geoip2_compat also builds the libmaxminddb that it bundles.
+
+To link the libmaxminddb installed on the system instead, for example where the build cannot access `github.com`, install `libmaxminddb-dev` (Debian, Ubuntu) or `libmaxminddb-devel` (RHEL), and build geoip2_c with `--use-system-libraries`.
+
+On RHEL 9 and 10 and their clones, `libmaxminddb-devel` is in the CodeReady Linux Builder repository (CRB). It is disabled by default on RHEL, on Rocky Linux 9 and 10, and on AlmaLinux 9. On Rocky Linux and AlmaLinux, install it with `sudo dnf install --enablerepo=crb libmaxminddb-devel`. On RHEL registered with Red Hat Subscription Management, enable the `codeready-builder-for-rhel-<version>-<arch>-rpms` repository with `subscription-manager` first. On RHEL that gets updates through the RHUI of a cloud provider, the repository ID is different. Find it with `dnf repolist --all | grep -i codeready`, and use the ID that is not for `debug` or `source` packages: `sudo dnf install --enablerepo=<ID> libmaxminddb-devel`.
+
+Install geoip2_c first with `--use-system-libraries`, or set `GEOIP2_C_USE_SYSTEM_LIBRARIES` when geoip2_c is installed as a dependency of this plugin:
+
+```bash
+$ gem install geoip2_c -- --use-system-libraries
+$ gem install fluent-plugin-geoip
+
+# or
+$ GEOIP2_C_USE_SYSTEM_LIBRARIES=1 gem install fluent-plugin-geoip
+
+# With fluent-package or td-agent, use its gem command (fluent-gem or
+# td-agent-gem) for both ways, and put the variable after sudo:
+$ sudo GEOIP2_C_USE_SYSTEM_LIBRARIES=1 fluent-gem install fluent-plugin-geoip
+```
+
+Any value of `GEOIP2_C_USE_SYSTEM_LIBRARIES` enables it, even `0` or an empty value. In both ways, geoip2_c is linked to the shared library of libmaxminddb, so keep its runtime package (`libmaxminddb0` on Debian and Ubuntu, `libmaxminddb` on RHEL) installed where Fluentd runs.
+
+If geoip2_c 0.5.0 or later is already installed, installing this plugin with `GEOIP2_C_USE_SYSTEM_LIBRARIES` set does not rebuild it. To switch it to the system libmaxminddb, reinstall geoip2_c with `--use-system-libraries`, with the same gem command as for this plugin.
 
 See [geoip2_c](https://github.com/fluent-plugins-nursery/geoip2_c), if you failed to install geoip2_c.
 
@@ -132,8 +163,8 @@ Note that filter version of geoip plugin does not have handling tag feature.
   # To avoid get stacktrace error with `[null, null]` array for elasticsearch.
   skip_adding_null_record  true
 
-  # Set @log_level (default: warn)
-  @log_level         info
+  # Set @log_level (default: the global log level of Fluentd)
+  @log_level         warn
 </filter>
 ```
 
@@ -238,6 +269,8 @@ Note that `geoip2_c` and `geoip2_compat` read some other forms as an IPv4 addres
 In a string, `null` becomes an empty string, so `${location.latitude["host"]},${location.longitude["host"]}` becomes `,`.
 Elasticsearch rejects such a value for a `geo_point` field.
 Set `skip_adding_null_record true` to output such records without adding the fields of `<record>`.
+A placeholder in quotes used as a key of a JSON object also becomes an empty string, so `'{"${country.iso_code["host"]}": 1}'` becomes `{"": 1}`.
+With their default mapping, Elasticsearch and OpenSearch reject a record that has an empty field name.
 
 When the IP address is found but the database has no location for it, `latitude` and `longitude` become `0.0`, not `null`.
 `skip_adding_null_record` checks only the first placeholder in `<record>` (with more than one key in `geoip_lookup_keys`, the first placeholder whose key is found), so the result depends on the order:
@@ -279,15 +312,15 @@ It is a sample to get friendly geo point recdords for elasticsearch with JSON pa
   geoip_lookup_keys      host
   <record>
     # lat lon as properties
-    # ex. {"lat" => 37.4192008972168, "lon" => -122.05740356445312 }
+    # ex. {"lat" => 37.419200000000004, "lon" => -122.0574 }
     location_properties  '{ "lat" : ${location.latitude["host"]}, "lon" : ${location.longitude["host"]} }'
   
     # lat lon as string
-    # ex. "37.4192008972168,-122.05740356445312"
+    # ex. "37.419200000000004,-122.0574"
     location_string      ${location.latitude["host"]},${location.longitude["host"]}
     
     # GeoJSON (lat lon as array) is useful for Kibana's bettermap.
-    # ex. [-122.05740356445312, 37.4192008972168]
+    # ex. [-122.0574, 37.419200000000004]
     location_array       '[${location.longitude["host"]},${location.latitude["host"]}]'
   </record>
 
@@ -345,10 +378,10 @@ $ echo '{"host":"66.102.9.80","message":"test"}' | fluent-cat test.geoip
 
 # check the result at stdout
 $ tail /var/log/td-agent/td-agent.log
-2016-02-01 12:04:37 +0900 test.geoip: {"host":"66.102.9.80","message":"test","city":"Mountain View","lat":37.4192008972168,"lon":-122.05740356445312}
+2016-02-01 12:04:37 +0900 test.geoip: {"host":"66.102.9.80","message":"test","city":"Mountain View","lat":37.419200000000004,"lon":-122.0574}
 ```
 
-You can check geoip data format using [utils/dump.rb](https://github.com/okkez/fluent-plugin-geoip/utils/dump.rb).
+You can check geoip data format using [utils/dump.rb](https://github.com/y-ken/fluent-plugin-geoip/blob/master/utils/dump.rb).
 
 ```
 $ bundle exec ruby utils/dump.rb geoip2 66.102.3.80
@@ -360,9 +393,7 @@ $ bundle exec ruby utils/dump.rb geoip 66.102.3.80
 
 ### GeoIP2
 
-You can get any fields in the
-[GeoLite2](http://dev.maxmind.com/geoip/geoip2/geolite2/) database and
-[GeoIP2 Downloadable Databases](http://dev.maxmind.com/geoip/geoip2/downloadable/).
+You can get any fields in the [GeoLite2](http://dev.maxmind.com/geoip/geoip2/geolite2/) database and [GeoIP2 Downloadable Databases](https://dev.maxmind.com/geoip/docs/databases/city-and-country/).
 
 For example(geoip2_c backend):
 
@@ -414,7 +445,7 @@ For more example of geolocating, you can try these websites like [Geo IP Address
 | ${area_code[lookup_field]}     | 607               | char(3)      | **only for US**  |
 | ${region[lookup_field]}        | "NY"              | char(2)      | A two character ISO-3166-2 or FIPS 10-4 code |
 
-Further more specification available at http://dev.maxmind.com/geoip/legacy/csv/#GeoIP_City_Edition_CSV_Database_Fields
+See [the archived MaxMind page](https://web.archive.org/web/20181228225721/https://dev.maxmind.com/geoip/legacy/csv/#GeoIP_Legacy_City_CSV_Database_Fields) for more details.
 
 Related configurations:
 

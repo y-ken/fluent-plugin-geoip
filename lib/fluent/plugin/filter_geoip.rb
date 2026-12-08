@@ -41,9 +41,6 @@ module Fluent::Plugin
     config_param :geoip_lookup_keys, :array, value_type: :string, default: ["host"]
     config_param :geoip_lookup_key, :string, default: nil, deprecated: "Use geoip_lookup_keys instead"
     config_param :skip_adding_null_record, :bool, default: false
-
-    config_set_default :@log_level, "warn"
-
     config_param :backend_library, :enum, list: BACKEND_LIBRARIES, default: :geoip2_c
 
     def configure(conf)
@@ -143,6 +140,8 @@ module Fluent::Plugin
       json.gsub(REGEXP_JSON_PLACEHOLDER) {
         m = $~
         if m[:placeholder]
+          # A key of an object must be a string, so give the value as text.
+          next placeholder[m[:placeholder]].to_s.to_json if !m[:quote].empty? && json.match?(/\G\s*:/, m.end(0))
           placeholder[m[:placeholder]].to_json
         elsif m[:string]
           m[:string].gsub(REGEXP_PLACEHOLDER) {|key| placeholder[key].to_s.to_json[1..-2] }
