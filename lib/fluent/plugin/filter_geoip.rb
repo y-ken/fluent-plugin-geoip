@@ -40,9 +40,6 @@ module Fluent::Plugin
     config_param :geoip_lookup_keys, :array, value_type: :string, default: ["host"]
     config_param :geoip_lookup_key, :string, default: nil, deprecated: "Use geoip_lookup_keys instead"
     config_param :skip_adding_null_record, :bool, default: false
-
-    config_set_default :@log_level, "warn"
-
     config_param :backend_library, :enum, list: BACKEND_LIBRARIES, default: :geoip2_c
 
     def configure(conf)
@@ -69,7 +66,9 @@ module Fluent::Plugin
       conf.elements.select { |element| element.name == 'record' }.each { |element|
         element.each_pair { |k, v|
           element.has_key?(k) # to suppress unread configuration warning
-          v = v[1..v.size-2] if quoted_value?(v)
+          # The v1 syntax has already removed the quotes, and any left are part
+          # of the value. The v0 syntax keeps them, so remove them here.
+          v = v[1..v.size-2] if !element.v1_config && quoted_value?(v)
           @map[k] = v
           validate_json = Proc.new {
             begin
@@ -81,7 +80,7 @@ module Fluent::Plugin
               raise Fluent::ConfigError, message
             end
           }
-          validate_json.call if json?(v.tr('\'"\\', ''))
+          validate_json.call if json?(v)
         }
       }
 
@@ -128,7 +127,12 @@ module Fluent::Plugin
           rewrited = placeholder[value]
         elsif json?(value)
           rewrited = value.gsub(REGEXP_PLACEHOLDER_SCAN) {|match|
-            match = match[1..match.size-2] if quoted_value?(match)
+            if quoted_value?(match)
+              object_key = value.match?(/\G\s*:/, $~.end(0))
+              match = match[1..match.size-2]
+              # A key of an object must be a string, so give the value as text.
+              next placeholder[match].to_s.to_json if object_key
+            end
             placeholder[match].to_json
           }
           rewrited = parse_json(rewrited)
@@ -142,7 +146,7 @@ module Fluent::Plugin
     end
 
     def json?(text)
-      text.match(/^\[.+\]$/) || text.match(/^\{.+\}$/)
+      text.match(/\A\s*\[.*\]\s*\z/m) || text.match(/\A\s*\{.*\}\s*\z/m)
     end
 
     def quoted_value?(text)

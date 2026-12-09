@@ -4,7 +4,7 @@ $LOAD_PATH.unshift(lib) unless $LOAD_PATH.include?(lib)
 
 Gem::Specification.new do |spec|
   spec.name          = "fluent-plugin-geoip"
-  spec.version       = "1.3.2"
+  spec.version       = "1.3.3"
   spec.authors       = ["Kentaro Yoshida"]
   spec.email         = ["y.ken.studio@gmail.com"]
   spec.summary       = %q{Fluentd Filter plugin to add information about geographical location of IP addresses with Maxmind GeoIP databases.}
@@ -24,6 +24,6 @@ Gem::Specification.new do |spec|
 
   spec.add_runtime_dependency "fluentd", [">= 0.14.8", "< 2"]
   spec.add_runtime_dependency "geoip-c"
-  spec.add_runtime_dependency "geoip2_c"
+  spec.add_runtime_dependency "geoip2_c", ">= 0.5.0"
   spec.add_runtime_dependency "dig_rb"
 end
