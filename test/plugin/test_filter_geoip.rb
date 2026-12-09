@@ -171,6 +171,64 @@ class GeoipFilterTest < Test::Unit::TestCase
     end
   end
 
+  sub_test_case "which value is JSON" do
+    test "an empty array or object is JSON" do
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          tags   '[]'
+          attrs  '{}'
+        </record>
+      CONF
+      record = filter(config, [{"host" => "66.102.3.80"}]).first
+      assert_equal([[], {}], [record["tags"], record["attrs"]])
+    end
+
+    test "a value that starts with a backslash is not JSON" do
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          label  '\[${city.names.en["host"]}]'
+        </record>
+      CONF
+      record = filter(config, [{"host" => "66.102.3.80"}]).first
+      assert_equal('\[Mountain View]', record["label"])
+    end
+
+    test "a value that starts with a quote is not JSON" do
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          label  '"[${city.names.en["host"]}]'
+        </record>
+      CONF
+      record = filter(config, [{"host" => "66.102.3.80"}]).first
+      assert_equal('"[Mountain View]', record["label"])
+    end
+
+    test "a value that looks like JSON but is invalid fails to configure" do
+      assert_raise(Fluent::ConfigError) do
+        create_driver(<<~'CONF')
+          backend_library geoip2_c
+          <record>
+            tags  '["]'
+          </record>
+        CONF
+      end
+    end
+
+    test "a value with a line that is only [] is not JSON" do
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          note "City: ${city.names.en['host']}\n[]"
+        </record>
+      CONF
+      record = filter(config, [{"host" => "66.102.3.80"}]).first
+      assert_equal("City: Mountain View\n[]", record["note"])
+    end
+  end
+
   sub_test_case "loading" do
     # geoip-c needs libGeoIP, which geoip2_c and geoip2_compat do not use (#94).
     def run_ruby(script)
@@ -214,6 +272,26 @@ class GeoipFilterTest < Test::Unit::TestCase
         create_driver("backend_library geoip\n<record>\ncity ${city[\"host\"]}\n</record>\n")
       end
       assert_equal("Cannot load geoip-c gem. (LoadError: libGeoIP.so.1: cannot open shared object file)", error.message)
+    end
+  end
+
+  sub_test_case "quotes around a value" do
+    # The v1 syntax removes the single quotes, and the v0 syntax keeps them. The
+    # double quotes are part of the value either way.
+    data(v1: :v1, v0: :v0)
+    test "keeps the quotes in the value" do |syntax|
+      config = <<~'CONF'
+        backend_library geoip2_c
+        <record>
+          fixed  '"US"'
+          label  '"${city.names.en["host"]}", "${country.iso_code["host"]}"'
+          object '"{"a": 1}"'
+        </record>
+      CONF
+      record = filter(config, [{"host" => "66.102.3.80"}], syntax: syntax).first
+      assert_equal('"US"', record["fixed"])
+      assert_equal('"Mountain View", "US"', record["label"])
+      assert_equal('"{"a": 1}"', record["object"])
     end
   end
 

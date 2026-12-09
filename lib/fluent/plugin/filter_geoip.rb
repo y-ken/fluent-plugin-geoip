@@ -67,7 +67,9 @@ module Fluent::Plugin
       conf.elements.select { |element| element.name == 'record' }.each { |element|
         element.each_pair { |k, v|
           element.has_key?(k) # to suppress unread configuration warning
-          v = v[1..v.size-2] if quoted_value?(v)
+          # The v1 syntax has already removed the quotes, and any left are part
+          # of the value. The v0 syntax keeps them, so remove them here.
+          v = v[1..v.size-2] if !element.v1_config && quoted_value?(v)
           @map[k] = v
           validate_json = Proc.new {
             begin
@@ -78,7 +80,7 @@ module Fluent::Plugin
               raise Fluent::ConfigError, message
             end
           }
-          validate_json.call if json?(v.tr('\'"\\', ''))
+          validate_json.call if json?(v)
         }
       }
 
@@ -152,7 +154,7 @@ module Fluent::Plugin
     end
 
     def json?(text)
-      text.match(/\A\s*\[.+\]\s*\z/m) || text.match(/\A\s*\{.+\}\s*\z/m)
+      text.match(/\A\s*\[.*\]\s*\z/m) || text.match(/\A\s*\{.*\}\s*\z/m)
     end
 
     def quoted_value?(text)
