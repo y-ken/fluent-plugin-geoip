@@ -78,7 +78,7 @@ module Fluent::Plugin
               raise Fluent::ConfigError, message
             end
           }
-          validate_json.call if json?(v.tr('\'"\\', ''))
+          validate_json.call if json?(v)
         }
       }
 
@@ -144,7 +144,7 @@ module Fluent::Plugin
     end
 
     def json?(text)
-      text.match(/^\[.+\]$/) || text.match(/^\{.+\}$/)
+      text.match(/\A\s*\[.*\]\s*\z/m) || text.match(/\A\s*\{.*\}\s*\z/m)
     end
 
     def quoted_value?(text)
