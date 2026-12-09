@@ -30,9 +30,9 @@ class GeoipFilterTest < Test::Unit::TestCase
     d.filtered_records
   end
 
-  def filter_one(record_section, host = "66.102.3.80")
+  def filter_one(record_section, host = "66.102.3.80", &block)
     config = "backend_library geoip2_c\n<record>\n#{record_section}\n</record>\n"
-    filter(config, [{"host" => host}]).first
+    filter(config, [{"host" => host}], &block).first
   end
 
   def setup_geoip_mock(d)
@@ -461,6 +461,16 @@ class GeoipFilterTest < Test::Unit::TestCase
       # 203.0.113.1 is a test address described in RFC5737
       record = filter_one(%q(two '["${location.latitude["host"]},${location.longitude["host"]}"]'), "203.0.113.1")
       assert_equal([","], record["two"])
+    end
+
+    test "escapes a quote, a backslash and a newline in the value" do
+      city = %Q(a "b" \\ c\nd)
+      record = filter_one(%q(m '["pre${city.names.en["host"]}"]')) do |d|
+        db = Object.new
+        db.define_singleton_method(:lookup) {|_ip| {city: {names: {en: city}}} }
+        d.instance.instance_variable_set(:@geoip, db)
+      end
+      assert_equal(["pre" + city], record["m"])
     end
   end
 
