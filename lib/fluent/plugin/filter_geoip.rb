@@ -263,19 +263,28 @@ module Fluent::Plugin
       when :geoip
         # geoip-c needs libGeoIP, so it is loaded only for this backend.
         require 'geoip'
-        ::GeoIP::City.new(@geoip_database, :memory, false)
+        open_database(@geoip_database, SystemCallError) {|path| ::GeoIP::City.new(path, :memory, false) }
       when :geoip2_compat
         require 'geoip2_compat'
-        GeoIP2Compat.new(@geoip2_database)
+        open_database(@geoip2_database, GeoIP2Compat::Error) {|path| GeoIP2Compat.new(path) }
       when :geoip2_c
         require 'geoip2'
-        GeoIP2::Database.new(@geoip2_database)
+        open_database(@geoip2_database, GeoIP2::Error) {|path| GeoIP2::Database.new(path) }
       end
     rescue LoadError => e
       # Keep the message, because it shows a missing shared library such as
       # libGeoIP.so.1 even when the gem is installed.
       gem_name = @backend_library == :geoip ? "geoip-c" : @backend_library
       raise Fluent::ConfigError, "Cannot load #{gem_name} gem. (#{e.class}: #{e.message})"
+    end
+
+    # Opening fails when the file is missing, cannot be read or is not a
+    # database. The geoip backend does not check the type of the file, so it
+    # opens a file that is not a database and finds nothing.
+    def open_database(path, error_class)
+      yield path
+    rescue error_class => e
+      raise Fluent::ConfigError, "Cannot open the database #{path} with #{@backend_library}. (#{e.class}: #{e.message.dup.force_encoding(path.encoding).scrub})"
     end
   end
 end
