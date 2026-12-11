@@ -286,14 +286,28 @@ class GeoipFilterTest < Test::Unit::TestCase
          "geoip2_c, not a database" => ["geoip2_c", "geoip2_database", :not_database, "GeoIP2::Error"],
          "geoip2_compat, missing" => ["geoip2_compat", "geoip2_database", :missing, "GeoIP2Compat::Error"],
          "geoip2_compat, not a database" => ["geoip2_compat", "geoip2_database", :not_database, "GeoIP2Compat::Error"],
-         "geoip, missing" => ["geoip", "geoip_database", :missing, "Errno::ENOENT"])
+         "geoip, missing" => ["geoip", "geoip_database", :missing, "Errno::ENOENT"],
+         "geoip, empty" => ["geoip", "geoip_database", :empty, "Errno::EINVAL"],
+         "geoip, directory" => ["geoip", "geoip_database", :directory, "Errno::EISDIR"])
     test "raises a ConfigError with the path and the cause" do |(backend, param, file, cause)|
       path = File.join(@dir, "db")
       File.write(path, "not a database\n" * 100) if file == :not_database
+      File.write(path, "") if file == :empty
+      Dir.mkdir(path) if file == :directory
       error = assert_raise(Fluent::ConfigError) do
         create_driver("backend_library #{backend}\n#{param} #{path}\n")
       end
       assert_equal(cause, error.cause.class.name)
+      assert_true(error.message.start_with?("Cannot open the database #{path} with #{backend}. (#{cause}: "), error.message)
+    end
+
+    data("geoip2_c" => ["geoip2_c", "GeoIP2::Error"],
+         "geoip2_compat" => ["geoip2_compat", "GeoIP2Compat::Error"])
+    test "keeps a path with non-ASCII characters in the message" do |(backend, cause)|
+      path = File.join(@dir, "データ", "db")
+      error = assert_raise(Fluent::ConfigError) do
+        create_driver("backend_library #{backend}\ngeoip2_database #{path}\n")
+      end
       assert_true(error.message.start_with?("Cannot open the database #{path} with #{backend}. (#{cause}: "), error.message)
     end
   end

@@ -276,7 +276,7 @@ module Fluent::Plugin
     def open_database(path, error_class)
       yield path
     rescue error_class => e
-      raise Fluent::ConfigError, "Cannot open the database #{path} with #{@backend_library}. (#{e.class}: #{e.message})"
+      raise Fluent::ConfigError, "Cannot open the database #{path} with #{@backend_library}. (#{e.class}: #{e.message.dup.force_encoding(path.encoding).scrub})"
     end
   end
 end
